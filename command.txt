@@ -1,0 +1,6 @@
+cmd
+
+
+env\Scripts\activate
+
+py -3.11 app.py

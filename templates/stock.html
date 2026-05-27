@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ symbol }} Chart</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        :root {
+            --bg: #07111f;
+            --panel: rgba(17, 24, 39, 0.95);
+            --border: #223044;
+            --text: #e5e7eb;
+            --muted: #94a3b8;
+            --green: #22c55e;
+            --red: #ef4444;
+            --accent: #60a5fa;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Arial, Helvetica, sans-serif;
+            background: radial-gradient(circle at top, #101826 0%, #07111f 60%, #030712 100%);
+            color: var(--text);
+        }
+        .wrap {
+            max-width: 1450px;
+            margin: 0 auto;
+            padding: 22px 18px 34px;
+        }
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        .back {
+            text-decoration: none;
+            color: var(--text);
+            background: var(--panel);
+            border: 1px solid var(--border);
+            padding: 10px 14px;
+            border-radius: 12px;
+        }
+        .back:hover {
+            border-color: var(--accent);
+        }
+        h1 {
+            margin: 0;
+            font-size: 36px;
+        }
+        .subtitle {
+            margin-top: 6px;
+            color: var(--muted);
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            margin: 16px 0;
+        }
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 16px;
+        }
+        .label {
+            color: var(--muted);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-bottom: 8px;
+        }
+        .value {
+            font-size: 22px;
+            font-weight: 700;
+        }
+        .pos { color: var(--green); }
+        .neg { color: var(--red); }
+        .chartbox {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 10px;
+            margin-bottom: 16px;
+        }
+        .chartbox.clickable {
+            cursor: crosshair;
+        }
+        .chart-help {
+            color: var(--muted);
+            line-height: 1.5;
+            margin: 8px 0 14px;
+        }
+        .simulation-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            color: var(--muted);
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 12px 14px;
+            margin-bottom: 16px;
+        }
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 999px;
+            background: var(--accent);
+            box-shadow: 0 0 16px rgba(96, 165, 250, 0.75);
+            flex: 0 0 auto;
+        }
+        .status-strong {
+            color: var(--text);
+            font-weight: 700;
+        }
+        .error-text {
+            color: #fca5a5;
+        }
+        .interpretation {
+            background: rgba(15, 23, 42, 0.68);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 14px 16px;
+            margin: 0 0 16px;
+            line-height: 1.6;
+            color: var(--muted);
+        }
+        .interpretation-title {
+            color: var(--text);
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+        .interpretation strong {
+            color: var(--text);
+        }
+        .section {
+            margin-top: 24px;
+        }
+        .section h2 {
+            margin: 0 0 12px;
+            font-size: 22px;
+        }
+        .note {
+            color: var(--muted);
+            line-height: 1.6;
+            margin-top: 8px;
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 14px 16px;
+        }
+        @media (max-width: 1100px) {
+            .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 600px) {
+            .cards { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="topbar">
+            <div>
+                <h1>{{ symbol }}</h1>
+                <div class="subtitle">Latest date: {{ latest_date }} | Rows: {{ rows }}</div>
+            </div>
+            <a class="back" href="{{ url_for('index') }}">Back to welcome page</a>
+        </div>
+
+        <div class="cards">
+            <div class="card">
+                <div class="label">Close</div>
+                <div class="value">{{ "{:.2f}".format(close) }}</div>
+            </div>
+
+            <div class="card">
+                <div class="label">Day Change</div>
+                <div class="value {% if change >= 0 %}pos{% else %}neg{% endif %}">
+                    {{ "{:.2f}".format(change) }} ({{ "{:.2f}".format(change_pct) }}%)
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="label">52W High / Low</div>
+                <div class="value">{{ "{:.2f}".format(high_52) }} / {{ "{:.2f}".format(low_52) }}</div>
+            </div>
+
+            <div class="card">
+                <div class="label">Avg Volume (20D)</div>
+                <div class="value">{{ "{:,.0f}".format(avg_vol_20) }}</div>
+            </div>
+        </div>
+
+        <div class="chart-help">
+            <!-- Click any candle on the historical chart to run Monte Carlo and Black-Scholes from that exact point. -->
+        </div>
+
+        <div id="simulation-status" class="simulation-status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>
+                Simulation anchor:
+                <span id="selected-date" class="status-strong">{{ latest_date }}</span>
+                at close
+                <span id="selected-price" class="status-strong">{{ "{:.2f}".format(close) }}</span>
+                using
+                <span id="selected-rows" class="status-strong">{{ rows }}</span>
+                rows
+                <span id="sim-message"></span>
+            </span>
+        </div>
+
+        <div id="historical-chart" class="chartbox clickable">
+            {{ hist_html | safe }}
+        </div>
+
+        <div id="simulation-interpretation" class="interpretation">
+            <div class="interpretation-title">Simulation Interpretation</div>
+            Click a point in the Monte Carlo, Black-Scholes, or comparison chart to interpret that simulated value.
+        </div>
+
+        <div class="section">
+            <h2>Monte Carlo Forecast</h2>
+            <div id="monte-carlo-chart" class="chartbox">
+                {{ mc_html | safe }}
+            </div>
+            <div class="note">
+                Estimated drift (annualized): <span id="mc-mu">{{ "{:.4f}".format(mc_stats.mu) }}</span><br />
+                Estimated volatility (annualized): <span id="mc-sigma">{{ "{:.4f}".format(mc_stats.sigma) }}</span><br />
+                Expected end price: <span id="mc-expected">{{ "{:.2f}".format(mc_stats.expected_end) }}</span><br />
+                95% range at horizon:
+                <span id="mc-low">{{ "{:.2f}".format(mc_stats.ci_low) }}</span>
+                to
+                <span id="mc-high">{{ "{:.2f}".format(mc_stats.ci_high) }}</span>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Black-Scholes Projection</h2>
+            <div id="black-scholes-chart" class="chartbox">
+                {{ bs_html | safe }}
+            </div>
+            <div class="note">
+                Risk-free rate used: <span id="bs-r">{{ "{:.2%}".format(bs_stats.r) }}</span><br />
+                Estimated volatility (annualized): <span id="bs-sigma">{{ "{:.4f}".format(bs_stats.sigma) }}</span><br />
+                Expected end price: <span id="bs-expected">{{ "{:.2f}".format(bs_stats.expected_end) }}</span><br />
+                95% lognormal range at horizon:
+                <span id="bs-low">{{ "{:.2f}".format(bs_stats.ci_low) }}</span>
+                to
+                <span id="bs-high">{{ "{:.2f}".format(bs_stats.ci_high) }}</span>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Comparison Chart</h2>
+            <div id="comparison-chart" class="chartbox">
+                {{ compare_html | safe }}
+            </div>
+            <div class="note">
+                This chart compares the actual historical close with the future Monte Carlo mean path and the Black-Scholes expected path.
+            </div>
+        </div>
+    </div>
+    <script>
+        const simulateAtUrl = "{{ url_for('simulate_at', symbol=symbol) }}";
+
+        function plotDiv(containerId) {
+            return document.querySelector(`#${containerId} .plotly-graph-div`);
+        }
+
+        function setText(id, value) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.textContent = value;
+            }
+        }
+
+        function fixed(value, digits) {
+            return Number(value).toFixed(digits);
+        }
+
+        function percent(value) {
+            return `${(Number(value) * 100).toFixed(2)}%`;
+        }
+
+        function money(value) {
+            return Number(value).toFixed(2);
+        }
+
+        function dateForApi(value) {
+            const text = String(value);
+            const match = text.match(/\d{4}-\d{2}-\d{2}/);
+            return match ? match[0] : text;
+        }
+
+        function setInterpretation(title, body) {
+            const panel = document.getElementById("simulation-interpretation");
+            if (!panel) {
+                return;
+            }
+
+            panel.innerHTML = `<div class="interpretation-title">${title}</div>${body}`;
+        }
+
+        function pointLabel(point) {
+            if (point.x === undefined || point.x === null) {
+                return "this point";
+            }
+
+            const dateText = dateForApi(point.x);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dateText)) {
+                return dateText;
+            }
+
+            return `future trading day ${point.x}`;
+        }
+
+        function clickedPrice(point) {
+            if (point.y !== undefined && point.y !== null) {
+                return Number(point.y);
+            }
+
+            if (point.close !== undefined && point.close !== null) {
+                return Number(point.close);
+            }
+
+            return null;
+        }
+
+        function simulationInterpretation(chartName, point) {
+            const traceName = point.data && point.data.name ? point.data.name : "";
+            const label = pointLabel(point);
+            const price = clickedPrice(point);
+            const priceText = price === null || Number.isNaN(price) ? "the selected value" : money(price);
+
+            if (chartName === "monte-carlo") {
+                if (traceName === "Median Monte Carlo path") {
+                    return {
+                        title: "Monte Carlo Median",
+                        body: `On <strong>${label}</strong>, the median simulated price is <strong>${priceText}</strong>. Half of the simulated paths are above this value and half are below it.`
+                    };
+                }
+
+                if (traceName === "Upper band") {
+                    return {
+                        title: "Monte Carlo Upper Range",
+                        body: `On <strong>${label}</strong>, this upper band is near <strong>${priceText}</strong>. It represents the high side of the simulated outcome range.`
+                    };
+                }
+
+                if (traceName === "Lower band") {
+                    return {
+                        title: "Monte Carlo Lower Range",
+                        body: `On <strong>${label}</strong>, this lower band is near <strong>${priceText}</strong>. It represents the low side of the simulated outcome range.`
+                    };
+                }
+
+                if (traceName === "Selected start price") {
+                    return {
+                        title: "Simulation Start",
+                        body: `The forecast begins at <strong>${priceText}</strong>. This is the close price from the historical point currently selected as the simulation anchor.`
+                    };
+                }
+
+                return {
+                    title: "Monte Carlo Path",
+                    body: `On <strong>${label}</strong>, this individual simulated path is at <strong>${priceText}</strong>. It is one possible future scenario from the Monte Carlo model, not a guaranteed prediction.`
+                };
+            }
+
+            if (chartName === "black-scholes") {
+                if (traceName === "BS expected path") {
+                    return {
+                        title: "Black-Scholes Expected Path",
+                        body: `On <strong>${label}</strong>, the Black-Scholes expected projection is <strong>${priceText}</strong>. This follows the risk-free drift assumption used by the model.`
+                    };
+                }
+
+                if (traceName === "BS median path") {
+                    return {
+                        title: "Black-Scholes Median Path",
+                        body: `On <strong>${label}</strong>, the median lognormal projection is <strong>${priceText}</strong>. This is the midpoint outcome implied by volatility-adjusted geometric Brownian motion.`
+                    };
+                }
+
+                if (traceName === "Upper band") {
+                    return {
+                        title: "Black-Scholes Upper Range",
+                        body: `On <strong>${label}</strong>, the upper lognormal range is near <strong>${priceText}</strong>. Values above this would be relatively high under the current volatility assumption.`
+                    };
+                }
+
+                if (traceName === "Lower band") {
+                    return {
+                        title: "Black-Scholes Lower Range",
+                        body: `On <strong>${label}</strong>, the lower lognormal range is near <strong>${priceText}</strong>. Values below this would be relatively low under the current volatility assumption.`
+                    };
+                }
+
+                return {
+                    title: "Black-Scholes Point",
+                    body: `The selected Black-Scholes value at <strong>${label}</strong> is <strong>${priceText}</strong>. Interpret it as a theoretical projection from the selected start price.`
+                };
+            }
+
+            if (traceName === "Actual close") {
+                return {
+                    title: "Historical Close",
+                    body: `On <strong>${label}</strong>, the actual historical close was <strong>${priceText}</strong>. This is observed data, used as context for the simulated projection.`
+                };
+            }
+
+            if (traceName === "Monte Carlo mean") {
+                return {
+                    title: "Monte Carlo Mean",
+                    body: `On <strong>${label}</strong>, the average Monte Carlo projection is <strong>${priceText}</strong>. This is the mean of simulated outcomes from the selected anchor.`
+                };
+            }
+
+            if (traceName === "Black-Scholes expected") {
+                return {
+                    title: "Black-Scholes Expected",
+                    body: `On <strong>${label}</strong>, the Black-Scholes expected projection is <strong>${priceText}</strong>. Use it to compare the theoretical drift path against the Monte Carlo mean.`
+                };
+            }
+
+            return {
+                title: "Comparison Point",
+                body: `The selected comparison value at <strong>${label}</strong> is <strong>${priceText}</strong>.`
+            };
+        }
+
+        function bindSimulationClick(containerId, chartName) {
+            const div = plotDiv(containerId);
+            if (!div || !div.on || div.dataset.interpretationBound === "true") {
+                return;
+            }
+
+            div.dataset.interpretationBound = "true";
+            div.on("plotly_click", (eventData) => {
+                const point = eventData.points && eventData.points[0];
+                if (!point) {
+                    return;
+                }
+
+                const interpretation = simulationInterpretation(chartName, point);
+                setInterpretation(interpretation.title, interpretation.body);
+            });
+        }
+
+        function bindSimulationClicks() {
+            bindSimulationClick("monte-carlo-chart", "monte-carlo");
+            bindSimulationClick("black-scholes-chart", "black-scholes");
+            bindSimulationClick("comparison-chart", "comparison");
+        }
+
+        function setStatus(message, isError = false) {
+            const status = document.getElementById("simulation-status");
+            const messageEl = document.getElementById("sim-message");
+            if (!status) {
+                return;
+            }
+
+            status.classList.toggle("error-text", isError);
+            if (messageEl) {
+                messageEl.textContent = message ? ` - ${message}` : "";
+            }
+        }
+
+        function renderFigure(containerId, figure) {
+            const div = plotDiv(containerId);
+            if (!div || !figure) {
+                return;
+            }
+            Plotly.react(div, figure.data, figure.layout, { displayModeBar: true, responsive: true });
+        }
+
+        function updateStats(payload) {
+            setText("selected-date", payload.selected.date);
+            setText("selected-price", fixed(payload.selected.price, 2));
+            setText("selected-rows", payload.selected.rows_used);
+
+            setText("mc-mu", fixed(payload.mc_stats.mu, 4));
+            setText("mc-sigma", fixed(payload.mc_stats.sigma, 4));
+            setText("mc-expected", fixed(payload.mc_stats.expected_end, 2));
+            setText("mc-low", fixed(payload.mc_stats.ci_low, 2));
+            setText("mc-high", fixed(payload.mc_stats.ci_high, 2));
+
+            setText("bs-r", percent(payload.bs_stats.r));
+            setText("bs-sigma", fixed(payload.bs_stats.sigma, 4));
+            setText("bs-expected", fixed(payload.bs_stats.expected_end, 2));
+            setText("bs-low", fixed(payload.bs_stats.ci_low, 2));
+            setText("bs-high", fixed(payload.bs_stats.ci_high, 2));
+        }
+
+        async function simulateAt(dateValue) {
+            const date = dateForApi(dateValue);
+            setStatus(`Running simulation from ${date}...`);
+
+            try {
+                const response = await fetch(`${simulateAtUrl}?date=${encodeURIComponent(date)}`);
+                const payload = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(payload.error || "Unable to run simulation for this point.");
+                }
+
+                renderFigure("monte-carlo-chart", payload.mc);
+                renderFigure("black-scholes-chart", payload.bs);
+                renderFigure("comparison-chart", payload.compare);
+                bindSimulationClicks();
+                updateStats(payload);
+                setInterpretation(
+                    "Simulation Updated",
+                    `The charts now use <strong>${payload.selected.date}</strong> at close <strong>${fixed(payload.selected.price, 2)}</strong> as the starting point. Click any simulated line or marker to inspect a specific value.`
+                );
+                setStatus("");
+            } catch (error) {
+                setStatus(error.message, true);
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const historical = plotDiv("historical-chart");
+            if (!historical || !historical.on) {
+                return;
+            }
+
+            historical.on("plotly_click", (eventData) => {
+                const point = eventData.points && eventData.points[0];
+                if (point && point.x !== undefined) {
+                    simulateAt(point.x);
+                }
+            });
+
+            bindSimulationClicks();
+        });
+    </script>
+</body>
+</html>
